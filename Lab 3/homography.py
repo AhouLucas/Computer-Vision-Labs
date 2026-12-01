@@ -12,9 +12,31 @@ def find_homography(pts1:np.ndarray, pts2:np.ndarray) -> np.ndarray:
         :returns np.ndarray H: a 3x3 array representing the homography matrix H.
 
     '''
+    N_points = pts1.shape[1]
 
-    #TODO: ADD YOUR CODE HERE
-    raise NotImplementedError("Homography estimation yet to be done. Complete the function find_homography and remove this line.")
+    # Allocate A matrix
+    A = np.zeros((2*N_points, 9))
+
+    # Construct equations
+    for i in range(N_points):
+        x_a, y_a = pts1[:, i]
+        x_b, y_b = pts2[:, i]
+
+        A[2*i, :]       = np.array([x_a, y_a, 1, 0, 0, 0, -x_a*x_b, -y_a*x_b, -x_b])
+        A[2*i + 1, :]   = np.array([0, 0, 0, x_a, y_a, 1, -x_a*y_b, -y_a*y_b, -y_b])
+
+    # Compute A^T A
+    ATA = A.T @ A
+
+    # Compute SVD to get eigenvector associated to smallest ev
+    U, S, Vh = np.linalg.svd(ATA)
+    h = Vh[8, :]
+
+    # Make sure h satisfies the constraint ||h||^2 = 1
+    h = h / np.linalg.norm(h)
+
+    # Rearrange the 9-vector h into a 3x3 homography H
+    H = h.reshape(3, 3)
 
     return H
 
@@ -45,7 +67,7 @@ def count_homography_inliers(H:np.ndarray, pts1:np.ndarray, pts2:np.ndarray, thr
     '''
     Hp1 = H @ np.vstack((pts1, np.ones((1, np.size(pts1, axis=1)))))
     errors = np.sqrt(np.sum((Hp1[0:2,:]/Hp1[2,:] - pts2)**2, axis=0))
-    ninliers = np.sum(np.where(errors<thresh**2, 1, 0))
+    ninliers = np.sum(np.where(errors<thresh, 1, 0))
     return ninliers, errors
 
 
@@ -63,11 +85,27 @@ def find_homography_RANSAC(pts1:np.ndarray, pts2:np.ndarray, niter:int = 100, th
             errors: a N_points array containing the errors for the best homography found; they are indexed as pts1 and pts2.
     
     '''
+    N_points = pts1.shape[1]
+    indices = np.arange(0, N_points, dtype=int)
 
-    #TODO: ADD YOUR CODE HERE
-    raise NotImplementedError("RANSAC Based homography yet to be done. Complete the function find_homography_RANSAC and remove this line.")
+    # Tuple containing (best H, best n_inliers, best errors)
+    best = (None, float("-inf"), [])
 
-    return Hbest, ninliers, errors
+
+    for n in range(niter):
+        rnd_indices = np.random.choice(indices, size=4, replace=False)
+        features_a = pts1[:, rnd_indices]
+        features_b = pts2[:, rnd_indices]
+
+        H = find_homography(features_a, features_b)
+
+        # Evaluate H on ALL matches, not only on the 4 used to compute it
+        n_inliers, errors = count_homography_inliers(H, pts1, pts2, thresh)
+
+        if n_inliers > best[1]:
+            best = (H, n_inliers, errors)
+
+    return best
 
 
 def synthetic_example(RANSAC = False):

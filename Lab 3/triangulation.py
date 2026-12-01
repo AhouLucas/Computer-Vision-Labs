@@ -2,7 +2,7 @@ import numpy as np
 import cv2
 from utils import extract_and_match_SIFT
 from plots import get_keypoint_colors,draw_matches,draw_2d_points,draw_3d_points,draw_triangles
-from SOLVED_fmatrix import find_fmatrix,find_fmatrix_RANSAC
+from fmatrix import find_fmatrix,find_fmatrix_RANSAC
 
 def triangulate(M1:np.ndarray, M2:np.ndarray, pts1:np.ndarray, pts2:np.ndarray)->np.ndarray:
     '''Triangulate two set of points pts1 and pts2 (with corresponding matrices M1 and M2) into 3d points.
@@ -15,8 +15,28 @@ def triangulate(M1:np.ndarray, M2:np.ndarray, pts1:np.ndarray, pts2:np.ndarray)-
         :returns np.ndarray: a 3xN_points array containing 3d coordinates of triangulated points.
 
     '''
-    #TODO: ADD YOUR CODE HERE (and remove next line)
-    raise NotImplementedError("Triangulation yet to be done. Complete the function triangulate and remove this line.")
+    N_points = pts1.shape[1]
+    pts3d = np.zeros((3, N_points))
+    G = np.zeros((4, 4))
+
+    for i in range(N_points):
+        x_a, y_a = pts1[:, i]
+        x_b, y_b = pts2[:, i]
+
+        G[0, :] = x_a * M1[2, :] - M1[0, :]
+        G[1, :] = y_a * M1[2, :] - M1[1, :]
+        G[2, :] = x_b * M2[2, :] - M2[0, :]
+        G[3, :] = y_b * M2[2, :] - M2[1, :]
+
+        # Compute G^T G
+        GTG = G.T @ G
+    
+        # Compute SVD to get eigenvector associated to smallest ev (G^T G is 4x4)
+        U, S, Vx = np.linalg.svd(GTG)
+        X = Vx[3, :]
+
+        # Back to Euclidean coordinates by dividing by the last coordinate
+        pts3d[:, i] = X[:3] / X[3]
 
     return pts3d
 

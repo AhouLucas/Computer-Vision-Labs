@@ -23,9 +23,29 @@ def find_fmatrix(pts1:np.ndarray, pts2:np.ndarray, normalize:bool = False) -> np
         std2 = np.std(pts2, axis=1)
         T2 = np.array([[1/std2[0], 0, -mean2[0]/std2[0]], [0, 1/std2[1], -mean2[1]/std2[1]], [0, 0, 1]])
         pts2 = T2 @ np.vstack((pts2, np.ones((1, np.size(pts2, 1)))))
- 
-    #TODO: ADD YOUR CODE HERE (and remove next line)
-    raise NotImplementedError("F matrix estimation yet to be done. Complete the function find_fmatrix and remove this line.")
+    
+    N_points = pts1.shape[1]
+    B = np.zeros((N_points, 9))
+
+    for i in range(N_points):
+        # Only the first two rows (pts are 3xN homogeneous if normalized)
+        x_a, y_a = pts1[:2, i]
+        x_b, y_b = pts2[:2, i]
+
+        B[i, :] = np.array([x_b*x_a, x_b*y_a, x_b, y_b*x_a, y_b*y_a, y_b, x_a, y_a, 1])        
+
+    # Compute B^T B
+    BTB = B.T @ B
+
+    # Compute SVD to get eigenvector associated to smallest ev
+    U, S, Vf = np.linalg.svd(BTB)
+    f = Vf[8, :]
+
+    # Make sure f satisfies the constraint ||f||^2 = 1
+    f = f / np.linalg.norm(f)
+
+    # Rearrange the 9-vector f into a 3x3 fundamental matrix F
+    F = f.reshape(3, 3)
 
     # Undo the normalization to get F in the original coordinates
     if normalize:
@@ -85,10 +105,27 @@ def find_fmatrix_RANSAC(pts1:np.ndarray, pts2:np.ndarray, niter:int = 100, thres
             errors: a N_points array containing the errors for the best F matrix found; they are indexed as pts1 and pts2.
     
     '''
-    #TODO: ADD YOUR CODE HERE (and remove next line)
-    raise NotImplementedError("F matrix RANSAC based estimation yet to be done. Complete the function find_fmatrix_RANSAC and remove this line.")
+    N_points = pts1.shape[1]
+    indices = np.arange(0, N_points, dtype=int)
 
-    return Fbest, ninliers, errors
+    # Tuple containing (best H, best n_inliers, best errors)
+    best = (None, float("-inf"), [])
+
+
+    for n in range(niter):
+        rnd_indices = np.random.choice(indices, size=8, replace=False)
+        features_a = pts1[:, rnd_indices]
+        features_b = pts2[:, rnd_indices]
+
+        F = find_fmatrix(features_a, features_b)
+
+        # Evaluate F on ALL matches, not only on the 8 used to compute it
+        n_inliers, errors = count_fmatrix_inliers(F, pts1, pts2, thresh)
+
+        if n_inliers > best[1]:
+            best = (F, n_inliers, errors)
+
+    return best
 
 
 def synthetic_example(RANSAC=False):
